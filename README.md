@@ -66,15 +66,60 @@ CORS is enabled for `http://localhost` and `http://localhost:4200`.
 ## Prerequisites
 
 - JDK 25
-- PostgreSQL and RabbitMQ. With Docker:
+- Docker with Docker Compose (provides PostgreSQL and RabbitMQ, see below)
+
+## Running with Docker Compose
+
+`compose.yaml` defines three services:
+
+| Service | Image | Ports | Notes |
+|---|---|---|---|
+| `postgres` | `postgres:17` | `5433` -> `5432` | Database `proposta`, user `postgres` |
+| `rabbitmq` | `rabbitmq:4-management` | `5672`, `15672` | Management UI at http://localhost:15672 (`guest` / `guest`, local use only) |
+| `proposta-app` | built from the `Dockerfile` | `8080` | Starts after `postgres` and `rabbitmq` are healthy |
+
+The host ports match `application.properties`, so the same containers serve the application
+whether it runs inside Compose or from your IDE. Data is kept in the named volumes
+`postgres-data` and `rabbitmq-data`.
+
+**1. Set the database password.** Compose reads `DB_PASSWORD` from the environment or from a
+`.env` file in the project root (`.env` is git-ignored):
 
 ```bash
-docker run -d --name postgres-container -p 5433:5432 -e POSTGRES_PASSWORD=<your-password> postgres
-docker exec -it postgres-container psql -U postgres -c "CREATE DATABASE proposta;"
-docker run -d --name my-rabbit -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+echo DB_PASSWORD=<your-password> > .env
 ```
 
-RabbitMQ management UI: http://localhost:15672 (`guest` / `guest`, local use only).
+**2a. Infrastructure only** (run the application from the IDE or with Maven, see [Running](#running)):
+
+```bash
+docker compose up -d postgres rabbitmq
+```
+
+**2b. Everything, including the application.** The `Dockerfile` copies the JAR from
+`target/`, so build it first:
+
+```bash
+./mvnw package
+docker compose up -d --build
+```
+
+Inside the Compose network the application reaches the other services by name
+(`SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/proposta`, `SPRING_RABBITMQ_HOST=rabbitmq`).
+
+Useful commands:
+
+```bash
+docker compose ps                     # service status
+docker compose logs -f proposta-app   # follow the application logs
+docker compose down                   # stop and remove the containers (volumes are kept)
+docker compose down -v                # also delete the volumes (database and queues)
+```
+
+> The application declares its queues on startup, each one with a dead letter exchange
+> (`x-dead-letter-exchange`). RabbitMQ does not allow changing the arguments of an existing
+> queue, so if a broker already has these queues without that argument, startup fails with
+> `PRECONDITION_FAILED - inequivalent arg 'x-dead-letter-exchange'`. Delete the old queues
+> (or run `docker compose down -v`) and start again.
 
 ## Configuration
 
@@ -103,6 +148,16 @@ $env:DB_PASSWORD="<your-password>"; .\mvnw.cmd spring-boot:run
 ```
 
 The API starts on http://localhost:8080.
+
+## Tests
+
+```bash
+./mvnw test
+```
+
+The tests do not need PostgreSQL or RabbitMQ: the Spring context test runs with the `test`
+profile (`src/test/resources/application-test.properties`), which uses an in-memory H2
+database and does not connect to the broker on startup.
 
 ## Author
 
