@@ -50,13 +50,13 @@ public class RabbitMQConfiguration {
      */
     @Bean
     public Queue criarFilaPropostaPendenteMsAnaliseCredito() {
-        return QueueBuilder.durable("proposta-pendente.ms-analise-credito").build();
+        return QueueBuilder.durable("proposta-pendente.ms-analise-credito").deadLetterExchange("proposta-pendente-dlx.ex").build();
     }
 
     /** Fila de propostas pendentes consumida pelo microsserviço de notificação. */
     @Bean
     public Queue criarFilaPropostaPendenteMsNotificacao() {
-        return QueueBuilder.durable("proposta-pendente.ms-notificacao").build();
+        return QueueBuilder.durable("proposta-pendente.ms-notificacao").deadLetterExchange("proposta-pendente-dlx.ex").build();
     }
 
     /**
@@ -65,13 +65,13 @@ public class RabbitMQConfiguration {
      */
     @Bean
     public Queue criarFilaPropostaConcluidaMsProposta() {
-        return QueueBuilder.durable("proposta-concluida.ms-proposta").build();
+        return QueueBuilder.durable("proposta-concluida.ms-proposta").deadLetterExchange("proposta-concluida-dlx.ex").build();
     }
 
     /** Fila de propostas concluídas consumida pelo microsserviço de notificação. */
     @Bean
     public Queue criarFilaPropostaConcluidaMsNotificacao() {
-        return QueueBuilder.durable("proposta-concluida.ms-notificacao").build();
+        return QueueBuilder.durable("proposta-concluida.ms-notificacao").deadLetterExchange("proposta-concluida-dlx.ex").build();
     }
 
     /**
@@ -101,6 +101,55 @@ public class RabbitMQConfiguration {
     public ApplicationListener<ApplicationReadyEvent> inicializarAdmin(RabbitAdmin rabbitAdmin) {
         return event -> rabbitAdmin.initialize();
     }
+
+    /*
+     * Dead Letter Queues (DLQ)
+     *
+     * Quando um consumidor rejeita uma mensagem (ex.: após esgotar as tentativas de retry),
+     * o RabbitMQ não a descarta: ela é republicada na Dead Letter Exchange (DLX) configurada
+     * na fila de origem via "x-dead-letter-exchange". A DLX (fanout) entrega a mensagem
+     * na DLQ, onde fica guardada para análise ou reprocessamento manual.
+     *
+     *   proposta-pendente.ms-analise-credito ─┐
+     *   proposta-pendente.ms-notificacao ─────┴─> proposta-pendente-dlx.ex ─> proposta-pendente.dlq
+     *   proposta-concluida.ms-proposta ───────┐
+     *   proposta-concluida.ms-notificacao ────┴─> proposta-concluida-dlx.ex ─> proposta-concluida.dlq
+     *
+     * O header "x-death" da mensagem informa de qual fila ela veio e o motivo da rejeição.
+     */
+
+    /** DLQ que recebe as mensagens rejeitadas das filas de propostas pendentes. */
+    @Bean
+    public Queue criarFilaPropostaPendenteDlq(){
+        return QueueBuilder.durable("proposta-pendente.dlq").build();
+    }
+
+    @Bean
+    public FanoutExchange deadLetterExchangePendente() {
+        return ExchangeBuilder.fanoutExchange("proposta-pendente-dlx.ex").build();
+    }
+
+    @Bean
+    public Binding criarBindingPropostaPendente(){
+        return BindingBuilder.bind(criarFilaPropostaPendenteDlq()).to(deadLetterExchangePendente());
+    }
+
+    /** DLQ que recebe as mensagens rejeitadas das filas de propostas concluídas. */
+    @Bean
+    public Queue criarFilaPropostaConcluidaDlq(){
+        return QueueBuilder.durable("proposta-concluida.dlq").build();
+    }
+
+    @Bean
+    public FanoutExchange deadLetterExchangeConcluida() {
+        return ExchangeBuilder.fanoutExchange("proposta-concluida-dlx.ex").build();
+    }
+
+    @Bean
+    public Binding criarBindingPropostaConcluida(){
+        return BindingBuilder.bind(criarFilaPropostaConcluidaDlq()).to(deadLetterExchangeConcluida());
+    }
+
 
     /**
      * Cria a exchange do tipo <b>fanout</b> para propostas pendentes.
