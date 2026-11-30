@@ -21,7 +21,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d proposta"]
+      # Executa uma consulta real no banco "proposta": confirma que o servidor aceita
+      # conexoes, que o login funciona e que o banco existe (pg_isready so testa a conexao)
+      test: ["CMD-SHELL", "psql -U postgres -d proposta -tAc 'SELECT 1' | grep -q 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -38,7 +40,9 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Verifica se as portas (AMQP 5672, painel 15672) estao aceitando conexoes,
+      # e nao apenas se o processo do RabbitMQ esta rodando (como faz o "ping")
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 10s
       retries: 10
