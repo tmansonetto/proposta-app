@@ -1,0 +1,64 @@
+# Infraestrutura do proposta-app.
+#
+# Subir apenas PostgreSQL e RabbitMQ (para rodar a aplicacao pela IDE):
+#   docker compose up -d postgres rabbitmq
+#
+# Subir tudo, incluindo a aplicacao (gere o JAR antes com "./mvnw package"):
+#   docker compose up -d --build
+#
+# A senha do banco vem da variavel DB_PASSWORD (do ambiente ou de um arquivo .env nesta pasta).
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: proposta-postgres
+    environment:
+      POSTGRES_DB: proposta
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina a variavel DB_PASSWORD}
+    ports:
+      - "5433:5432" # mesma porta usada no application.properties
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d proposta"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: proposta-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"   # AMQP
+      - "15672:15672" # painel de administracao: http://localhost:15672
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  proposta-app:
+    build: .
+    container_name: proposta-app
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Dentro da rede do compose os servicos se enxergam pelo nome, nao por localhost
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/proposta
+      SPRING_RABBITMQ_HOST: rabbitmq
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

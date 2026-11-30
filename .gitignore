@@ -34,3 +34,6 @@ build/
 
 ### Maven local settings ###
 .mvn/maven.config
+
+### Variaveis de ambiente locais (senhas) ###
+.env

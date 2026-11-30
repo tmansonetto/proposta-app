@@ -6,6 +6,7 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
@@ -95,9 +96,13 @@ public class RabbitMQConfiguration {
      * e chama {@code initialize()}, garantindo que as filas existam desde o início.
      * A expressão {@code event -> ...} é uma <i>lambda</i>: uma forma curta de implementar
      * uma interface que tem um único método.
+     *
+     * <p>Pode ser desligado com {@code rabbitmq.admin.inicializar-na-subida=false} (usado nos
+     * testes, para que o build não dependa de um RabbitMQ rodando).
      */
     // Força a criação das filas assim que a aplicação sobe
     @Bean
+    @ConditionalOnProperty(name = "rabbitmq.admin.inicializar-na-subida", havingValue = "true", matchIfMissing = true)
     public ApplicationListener<ApplicationReadyEvent> inicializarAdmin(RabbitAdmin rabbitAdmin) {
         return event -> rabbitAdmin.initialize();
     }
