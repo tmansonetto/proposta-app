@@ -5,7 +5,6 @@ import com.tmansonetto.proposta_app.dto.PropostaResponseDTO;
 import com.tmansonetto.proposta_app.entity.Proposta;
 import com.tmansonetto.proposta_app.mapper.PropostaMapper;
 import com.tmansonetto.proposta_app.repository.PropostaRepository;
-import lombok.AllArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 

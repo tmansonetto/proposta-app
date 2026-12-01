@@ -32,7 +32,9 @@ public interface PropostaMapper {
     /**
      * Instância estática do mapper, obtida sem a ajuda do Spring.
      * Permite usar o mapper em qualquer lugar com {@code PropostaMapper.INSTANCE.metodo(...)}.
-     * Observação: quando o mapper já é injetado pelo Spring, basta usar a instância injetada.
+     * Exemplos: o {@code PropostaConcluidaListener} e os testes unitários, que não usam o Spring
+     * para obter o mapper. Quando o mapper já é injetado pelo Spring (como no
+     * {@code PropostaService}), basta usar a instância injetada.
      */
     PropostaMapper INSTANCE = Mappers.getMapper(PropostaMapper.class);
 

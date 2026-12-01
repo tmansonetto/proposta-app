@@ -27,14 +27,15 @@ import lombok.Setter;
  *   "valorSolicitado": 10000.0, "prazoPagamento": 12
  * }
  * </pre>
+ *
+ * <p>As anotações do Lombok geram os getters, setters e construtores em tempo de compilação.
+ * O construtor sem argumentos ({@code @NoArgsConstructor}) e os setters são usados pela
+ * biblioteca Jackson para montar este objeto a partir do JSON recebido.
  */
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
 @Setter
-/*as notações acima (Lombok) geram os getters, setters e construtores em tempo de compilação.
-  O construtor sem argumentos (@NoArgsConstructor) e os setters são usados pela biblioteca
-  Jackson para montar este objeto a partir do JSON recebido.*/
 public class PropostaRequestDTO {
     /** Nome do solicitante. */
     private String nome;

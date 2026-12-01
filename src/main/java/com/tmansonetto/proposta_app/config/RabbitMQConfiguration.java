@@ -24,12 +24,20 @@ import org.springframework.context.annotation.Configuration;
  *   <li><b>Binding</b>: a "ligação" que diz à exchange para quais filas ela deve entregar.</li>
  * </ul>
  *
- * <p>Fluxo desta aplicação:
+ * <p>Fluxo desta aplicação (ida e volta):
  * <pre>
+ * 1) Proposta criada: o proposta-app publica para a análise de crédito e a notificação
  *                                   ┌─&gt; proposta-pendente.ms-analise-credito
  * proposta-app ─&gt; proposta-pendente.ex (fanout)
  *                                   └─&gt; proposta-pendente.ms-notificacao
+ *
+ * 2) Proposta analisada: o ms de análise de crédito publica o resultado
+ *                                         ┌─&gt; proposta-concluida.ms-proposta  (consumida por este app)
+ * analise-credito ─&gt; proposta-concluida.ex (fanout)
+ *                                         └─&gt; proposta-concluida.ms-notificacao
  * </pre>
+ * Mensagens que falham no consumo vão para as filas de "mensagens mortas" (DLQ),
+ * explicadas mais abaixo nesta classe.
  *
  * <p>Cada método anotado com {@code @Bean} cria um objeto que passa a ser gerenciado pelo
  * Spring. {@code @Configuration} indica que esta classe é uma fonte desses beans.
@@ -41,13 +49,23 @@ public class RabbitMQConfiguration {
     @Value("${rabbitmq.propostapendente.exchange}")
     private String exchagePropostaPendente;
 
+    /** Nome da exchange de propostas concluídas, lido do {@code application.properties}. */
     @Value("${rabbitmq.propostaconcluida.exchange}")
     private String exchagePropostaConcluida;
 
-
     /**
      * Fila de propostas pendentes consumida pelo microsserviço de análise de crédito.
-     * {@code durable} significa que a fila sobrevive a uma reinicialização do RabbitMQ.
+     *
+     * <ul>
+     *   <li>{@code durable}: a fila sobrevive a uma reinicialização do RabbitMQ;</li>
+     *   <li>{@code deadLetterExchange(...)}: define o argumento {@code x-dead-letter-exchange}.
+     *       Se uma mensagem desta fila for rejeitada, o RabbitMQ a envia para essa exchange
+     *       (ver a seção "Dead Letter Queues" abaixo). As outras três filas seguem o mesmo padrão.</li>
+     * </ul>
+     *
+     * <p>Atenção: os argumentos de uma fila não podem mudar depois que ela existe no RabbitMQ.
+     * Se a fila já tiver sido criada sem a DLX, é preciso apagá-la (pelo painel do RabbitMQ)
+     * para que ela seja recriada com a nova configuração.
      */
     @Bean
     public Queue criarFilaPropostaPendenteMsAnaliseCredito() {
@@ -61,8 +79,8 @@ public class RabbitMQConfiguration {
     }
 
     /**
-     * Fila de propostas já analisadas (concluídas), que esta aplicação poderá consumir
-     * para atualizar o resultado da análise.
+     * Fila de propostas já analisadas (concluídas), consumida por esta aplicação no
+     * {@code PropostaConcluidaListener} para gravar o resultado da análise no banco.
      */
     @Bean
     public Queue criarFilaPropostaConcluidaMsProposta() {
@@ -82,7 +100,6 @@ public class RabbitMQConfiguration {
      * @param connectionFactory conexão com o RabbitMQ, criada automaticamente pelo Spring Boot
      *                          a partir das propriedades {@code spring.rabbitmq.*}
      */
-    // Cria as filas acima no RabbitMQ
     @Bean
     public RabbitAdmin criarRabbitAdmin(ConnectionFactory connectionFactory) {
         return new RabbitAdmin(connectionFactory);
@@ -100,7 +117,6 @@ public class RabbitMQConfiguration {
      * <p>Pode ser desligado com {@code rabbitmq.admin.inicializar-na-subida=false} (usado nos
      * testes, para que o build não dependa de um RabbitMQ rodando).
      */
-    // Força a criação das filas assim que a aplicação sobe
     @Bean
     @ConditionalOnProperty(name = "rabbitmq.admin.inicializar-na-subida", havingValue = "true", matchIfMissing = true)
     public ApplicationListener<ApplicationReadyEvent> inicializarAdmin(RabbitAdmin rabbitAdmin) {
@@ -121,6 +137,12 @@ public class RabbitMQConfiguration {
      *   proposta-concluida.ms-notificacao ────┴─> proposta-concluida-dlx.ex ─> proposta-concluida.dlq
      *
      * O header "x-death" da mensagem informa de qual fila ela veio e o motivo da rejeição.
+     *
+     * Neste app, quem rejeita é o listener: o application.properties liga o retry
+     * (3 tentativas) e desliga o "requeue", então após a 3ª falha a mensagem vai para a DLQ
+     * em vez de voltar para a fila e ser reentregue para sempre.
+     *
+     * Para cada DLQ são necessários três beans: a fila, a exchange (DLX) e o binding entre elas.
      */
 
     /** DLQ que recebe as mensagens rejeitadas das filas de propostas pendentes. */
@@ -129,11 +151,22 @@ public class RabbitMQConfiguration {
         return QueueBuilder.durable("proposta-pendente.dlq").build();
     }
 
+    /**
+     * Dead Letter Exchange das propostas pendentes. É uma exchange comum (fanout); ela só é
+     * "de mensagens mortas" porque as filas de origem apontam para ela.
+     */
     @Bean
     public FanoutExchange deadLetterExchangePendente() {
         return ExchangeBuilder.fanoutExchange("proposta-pendente-dlx.ex").build();
     }
 
+    /**
+     * Liga a DLQ de pendentes à sua DLX.
+     *
+     * <p>Chamar {@code criarFilaPropostaPendenteDlq()} aqui não cria uma segunda fila: em uma
+     * classe {@code @Configuration}, o Spring intercepta chamadas entre métodos {@code @Bean}
+     * e devolve o bean que já existe.
+     */
     @Bean
     public Binding criarBindingPropostaPendente(){
         return BindingBuilder.bind(criarFilaPropostaPendenteDlq()).to(deadLetterExchangePendente());
@@ -145,11 +178,13 @@ public class RabbitMQConfiguration {
         return QueueBuilder.durable("proposta-concluida.dlq").build();
     }
 
+    /** Dead Letter Exchange das propostas concluídas. */
     @Bean
     public FanoutExchange deadLetterExchangeConcluida() {
         return ExchangeBuilder.fanoutExchange("proposta-concluida-dlx.ex").build();
     }
 
+    /** Liga a DLQ de concluídas à sua DLX. */
     @Bean
     public Binding criarBindingPropostaConcluida(){
         return BindingBuilder.bind(criarFilaPropostaConcluidaDlq()).to(deadLetterExchangeConcluida());
@@ -165,12 +200,17 @@ public class RabbitMQConfiguration {
      */
     @Bean
     public FanoutExchange criarFanoutExchangePropostaPendente() {
-        return ExchangeBuilder.fanoutExchange("proposta-pendente.ex").build();
+        return ExchangeBuilder.fanoutExchange(exchagePropostaPendente).build();
     }
 
+    /**
+     * Exchange fanout de propostas concluídas. Quem publica nela é o microsserviço de
+     * análise de crédito; esta aplicação só a declara (junto com as filas e bindings)
+     * para garantir que a estrutura exista independentemente de qual serviço suba primeiro.
+     */
     @Bean
     public FanoutExchange criarFanoutExchangePropostaConcluida() {
-        return ExchangeBuilder.fanoutExchange("proposta-concluida.ex").build();
+        return ExchangeBuilder.fanoutExchange(exchagePropostaConcluida).build();
     }
 
     /** Liga a fila da análise de crédito à exchange de propostas pendentes. */
@@ -185,11 +225,13 @@ public class RabbitMQConfiguration {
         return BindingBuilder.bind(criarFilaPropostaPendenteMsNotificacao()).to(criarFanoutExchangePropostaPendente());
     }
 
+    /** Liga a fila deste app à exchange de propostas concluídas. */
     @Bean
     public Binding criarBindingPropostaConcluidaMsPropostaApp(){
         return BindingBuilder.bind(criarFilaPropostaConcluidaMsProposta()).to(criarFanoutExchangePropostaConcluida());
     }
 
+    /** Liga a fila de notificação à exchange de propostas concluídas. */
     @Bean
     public Binding criarBindingPropostaConcluidaMsNotificacao(){
         return BindingBuilder.bind(criarFilaPropostaConcluidaMsNotificacao()).to(criarFanoutExchangePropostaConcluida());
@@ -199,6 +241,10 @@ public class RabbitMQConfiguration {
      * Conversor que transforma objetos Java em JSON (e vice-versa) usando a biblioteca Jackson.
      * Sem ele, o RabbitMQ receberia o objeto serializado no formato binário do Java,
      * que outros sistemas (em outras linguagens) não conseguiriam ler.
+     *
+     * <p>Ele vale nos dois sentidos: o {@link RabbitTemplate} abaixo o usa para <b>enviar</b>,
+     * e o Spring Boot, ao encontrar este bean, o aplica também aos {@code @RabbitListener}
+     * para <b>receber</b> (é assim que o JSON vira um objeto {@code Proposta} no listener).
      */
     @Bean
     public JacksonJsonMessageConverter jacksonJsonMessageConverter() {
@@ -218,7 +264,8 @@ public class RabbitMQConfiguration {
                                               JacksonJsonMessageConverter messageConverter) {
         RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
         rabbitTemplate.setMessageConverter(messageConverter);
-        // Mensagens que não chegam a nenhuma fila são devolvidas pelo broker (publisher returns)
+        // "mandatory": mensagens que não chegam a nenhuma fila são devolvidas pelo broker
+        // (publisher returns) em vez de descartadas. O NotificacaoRabbitService verifica isso.
         rabbitTemplate.setMandatory(true);
         return rabbitTemplate;
     }

@@ -42,12 +42,35 @@ public interface PropostaRepository extends CrudRepository<Proposta, Long > {
     /**
      * Atualiza a aprovação e a observação de uma proposta diretamente no banco.
      *
+     * <p>Quando o nome do método não basta, a consulta pode ser escrita à mão:
+     * <ul>
+     *   <li>{@code @Query(..., nativeQuery = true)}: o texto é SQL puro, enviado ao banco como está
+     *       (por isso usa nomes de <b>tabela e coluna</b>, e não de classe e atributo, como no JPQL);
+     *       {@code :id}, {@code :aprovada} e {@code :observacao} são preenchidos pelos parâmetros
+     *       marcados com {@code @Param};</li>
+     *   <li>{@code @Modifying}: avisa ao Spring Data que a consulta altera dados (UPDATE/DELETE)
+     *       em vez de devolver resultados;</li>
+     *   <li>{@code @Transactional}: alterações precisam rodar dentro de uma transação.</li>
+     * </ul>
+     *
+     * <p>Cuidado com os nomes: a coluna se chama {@code aprovado} porque o Hibernate a cria a
+     * partir do nome do atributo da entidade ({@code Proposta.aprovado}). Como a consulta é
+     * nativa, um nome de coluna errado só seria descoberto quando o método fosse executado.
+     *
+     * <p>O parâmetro é {@code Boolean} (objeto) e não {@code boolean} (primitivo) para aceitar
+     * {@code null}; com o primitivo, passar {@code null} causaria um {@code NullPointerException}.
+     *
+     * <p>Este método não é usado pelo fluxo principal: o {@code PropostaConcluidaListener}
+     * atualiza a proposta com {@code findById} + {@code save()}, porque precisa da proposta
+     * completa para enviá-la ao front-end. Ele fica aqui como exemplo de consulta escrita à mão
+     * e é coberto pelo {@code PropostaRepositoryTest}.
+     *
      * @param id         identificador da proposta
-     * @param aprovada   resultado da análise de crédito
+     * @param aprovado   resultado da análise de crédito
      * @param observacao texto explicativo do resultado
      */
     @Transactional
     @Modifying
-    @Query(value = "UPDATE proposta SET aprovada = :aprovada, observacao = :observacao WHERE id = :id", nativeQuery = true)
-    void atualizarProposta(@Param("id") Long id, @Param("aprovada") boolean aprovada, @Param("observacao") String observacao);
+    @Query(value = "UPDATE proposta SET aprovado = :aprovado, observacao = :observacao WHERE id = :id", nativeQuery = true)
+    void atualizarProposta(@Param("id") Long id, @Param("aprovado") Boolean aprovado, @Param("observacao") String observacao);
 }

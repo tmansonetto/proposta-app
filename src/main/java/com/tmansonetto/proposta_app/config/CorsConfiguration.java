@@ -11,6 +11,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * "origem" (protocolo + domínio + porta) para outra. O front-end Angular roda em
  * {@code http://localhost:4200} e esta API em {@code http://localhost:8080}: são origens
  * diferentes, então, sem esta configuração, o navegador recusaria as respostas da API.
+ * A origem {@code http://localhost} (porta 80, a padrão) cobre o front-end quando ele é
+ * servido sem porta explícita, por exemplo por um servidor web dentro de um container.
  *
  * <p><b>A solução:</b> a API informa ao navegador, por meio de cabeçalhos HTTP, quais origens
  * têm permissão para chamá-la. Ferramentas como o Postman não são navegadores e por isso
@@ -34,6 +36,9 @@ public class CorsConfiguration implements WebMvcConfigurer {
      *       Por isso as origens precisam ser listadas uma a uma (não é permitido usar {@code "*"}
      *       junto com credenciais).</li>
      * </ul>
+     *
+     * <p>Esta regra vale para os endpoints REST (Spring MVC). O endpoint de WebSocket
+     * ({@code /ws}) tem a sua própria lista de origens, em {@code WebSocketConfiguration}.
      *
      * @param regisry objeto fornecido pelo Spring onde as regras de CORS são registradas
      */

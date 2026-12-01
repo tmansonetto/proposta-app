@@ -3,7 +3,6 @@ package com.tmansonetto.proposta_app;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 
 /**
  * Classe principal da aplicação (ponto de entrada).
@@ -21,10 +20,12 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
  *
  * <p>{@code @EnableScheduling} liga o agendador de tarefas do Spring. Sem ela, os métodos
  * anotados com {@code @Scheduled} (como em {@code PropostaSemIntegracao}) nunca seriam executados.
+ *
+ * <p>O WebSocket é ligado em {@code WebSocketConfiguration}, com {@code @EnableWebSocketMessageBroker}.
+ * Anotações {@code @Enable...} precisam aparecer uma única vez, em qualquer classe {@code @Configuration}.
  */
 @SpringBootApplication
 @EnableScheduling
-@EnableWebSocketMessageBroker
 public class PropostaAppApplication {
 
 	/**

@@ -24,6 +24,10 @@ import lombok.Setter;
  *
  * <p>Cada proposta pertence a um {@link Usuario} (relacionamento um-para-um).
  *
+ * <p>Além de ser gravada no banco, esta mesma classe também viaja pelo RabbitMQ: ela é
+ * convertida em JSON ao ser publicada em {@code proposta-pendente.ex} e reconstruída a partir
+ * do JSON quando o resultado da análise chega no {@code PropostaConcluidaListener}.
+ *
  * <p>As anotações do Lombok geram construtores, getters e setters. O construtor sem
  * argumentos ({@code @NoArgsConstructor}) é obrigatório para o JPA, que o usa para
  * instanciar o objeto ao ler os dados do banco.
@@ -46,8 +50,14 @@ public class Proposta {
     private Double valorSolicitado;
     /** Prazo de pagamento (quantidade de parcelas/meses). */
     private int prazoPagamento;
-    /** Resultado da análise: {@code true} aprovada, {@code false} reprovada, {@code null} ainda não analisada. */
-    @JsonAlias("aprovada") // o analisecredito devolve o resultado com o nome "aprovada"
+    /**
+     * Resultado da análise: {@code true} aprovada, {@code false} reprovada, {@code null} ainda não analisada.
+     *
+     * <p>{@code @JsonAlias("aprovada")}: o microsserviço de análise de crédito devolve este campo
+     * com o nome {@code "aprovada"}. O alias faz o Jackson aceitar também esse nome ao
+     * <b>ler</b> o JSON (ao escrever, continua usando {@code "aprovado"}).
+     */
+    @JsonAlias("aprovada")
     private Boolean aprovado;
     /**
      * Indica se a proposta já foi enviada com sucesso ao RabbitMQ (controle interno).
