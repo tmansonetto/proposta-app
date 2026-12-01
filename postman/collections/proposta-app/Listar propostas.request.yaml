@@ -1,0 +1,32 @@
+$kind: http-request
+description: |-
+  Lista todas as propostas cadastradas (`GET /proposta`).
+
+  Resposta: `200 OK` com um array JSON (vazio se não houver propostas).
+  Propostas já analisadas trazem `aprovada` (`true`/`false`) e `observacao`;
+  as pendentes trazem esses campos `null`.
+
+  Atenção: o banco usa `ddl-auto=create-drop`, então a lista começa vazia a cada
+  reinício da aplicação.
+method: GET
+url: '{{base_url}}/proposta'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('status 200 OK', () => pm.response.to.have.status(200));
+
+      const propostas = pm.response.json();
+
+      pm.test('resposta é uma lista', () => {
+        pm.expect(propostas).to.be.an('array');
+      });
+
+      const idCriado = pm.collectionVariables.get('proposta_id');
+      if (idCriado) {
+        pm.test('lista contém a proposta criada na requisição anterior', () => {
+          pm.expect(propostas.map((p) => String(p.id))).to.include(idCriado);
+        });
+      }
+examples: './.resources/Listar propostas.resources/examples/'

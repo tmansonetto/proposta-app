@@ -1,0 +1,15 @@
+$kind: http-example
+name: 200 OK - lista vazia
+request:
+  method: GET
+  url: 'http://localhost:8080/proposta'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: '[]'
+order: 2000

@@ -1,0 +1,20 @@
+$kind: collection
+name: Proposta App
+description: |-
+  API REST do proposta-app: cria e lista propostas de crédito.
+
+  Ao criar uma proposta, a API a salva no PostgreSQL e a publica no RabbitMQ
+  (exchange `proposta-pendente.ex`) para a análise de crédito. O resultado da
+  análise chega depois, de forma assíncrona: ele é gravado na proposta e enviado
+  ao front-end pelo WebSocket (`/ws`, destino `/propostas`). Por isso, logo após
+  a criação, `aprovada` e `observacao` vêm `null`.
+
+  Para rodar: suba o PostgreSQL, o RabbitMQ e a aplicação (`docker compose up`)
+  e execute a collection na ordem (criar, depois listar).
+variables:
+  - key: base_url
+    value: 'http://localhost:8080'
+    description: Endereço da API. A porta 8080 é a padrão do Spring Boot e a exposta no compose.yaml.
+  - key: proposta_id
+    value: ''
+    description: Preenchida pelo teste de "Criar proposta" com o id gerado; usada para conferir a listagem.

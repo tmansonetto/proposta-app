@@ -1,0 +1,41 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: 'http://localhost:8080/proposta'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": 1,
+          "nome": "Maria",
+          "sobrenome": "Silva",
+          "telefone": "11999999999",
+          "cpf": "12345678900",
+          "renda": 5000.0,
+          "valorSolicitadoFmt": "R$ 10.000,00",
+          "prazoPagamento": 12,
+          "aprovada": true,
+          "observacao": "Proposta aprovada"
+        },
+        {
+          "id": 2,
+          "nome": "João",
+          "sobrenome": "Souza",
+          "telefone": "11888888888",
+          "cpf": "98765432100",
+          "renda": 2500.0,
+          "valorSolicitadoFmt": "R$ 50.000,00",
+          "prazoPagamento": 24,
+          "aprovada": null,
+          "observacao": null
+        }
+      ]
+order: 1000

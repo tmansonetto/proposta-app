@@ -1,0 +1,60 @@
+$kind: http-request
+description: |-
+  Cria uma proposta de crédito (`POST /proposta`).
+
+  Os dados pessoais (nome, sobrenome, telefone, cpf, renda) são gravados na tabela
+  `usuario`, e os financeiros na tabela `proposta`. Campos definidos pelo sistema
+  (`id`, `aprovada`, `observacao`) não são aceitos na entrada.
+
+  Resposta: `201 Created`, com o cabeçalho `Location` apontando para `/proposta/{id}`
+  e a proposta criada no corpo. `valorSolicitadoFmt` vem formatado em reais.
+  Se o RabbitMQ estiver fora do ar, a proposta é criada mesmo assim e reenviada
+  depois pelo agendador.
+method: POST
+url: '{{base_url}}/proposta'
+order: 1000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "nome": "Maria",
+      "sobrenome": "Silva",
+      "telefone": "11999999999",
+      "cpf": "12345678900",
+      "renda": 5000.0,
+      "valorSolicitado": 10000.0,
+      "prazoPagamento": 12
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('status 201 Created', () => pm.response.to.have.status(201));
+
+      const proposta = pm.response.json();
+
+      pm.test('cabeçalho Location aponta para a proposta criada', () => {
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/proposta/' + proposta.id + '$'));
+      });
+
+      pm.test('corpo traz o id gerado e os dados enviados', () => {
+        pm.expect(proposta.id).to.be.a('number');
+        pm.expect(proposta.nome).to.eql('Maria');
+        pm.expect(proposta.cpf).to.eql('12345678900');
+        pm.expect(proposta.prazoPagamento).to.eql(12);
+      });
+
+      pm.test('valor solicitado vem formatado em reais', () => {
+        // O Java separa "R$" do número com um espaço não separável ( )
+        pm.expect(proposta.valorSolicitadoFmt.replace(/ /g, ' ')).to.eql('R$ 10.000,00');
+      });
+
+      pm.test('proposta ainda não analisada', () => {
+        pm.expect(proposta.aprovada).to.be.null;
+      });
+
+      pm.collectionVariables.set('proposta_id', String(proposta.id));
+examples: './.resources/Criar proposta.resources/examples/'
