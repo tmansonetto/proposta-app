@@ -27,6 +27,10 @@ Front-end (proposta-web) --POST /proposta--> proposta-app --> PostgreSQL
 
 ## Related services
 
+- [analisecredito](https://github.com/tmansonetto/analisecredito): credit-analysis microservice.
+  It consumes the `proposta-pendente.ms-analise-credito` queue, decides whether the proposal is
+  approved or denied and publishes the result to the `proposta-concluida.ex` exchange, which
+  this application consumes through `proposta-concluida.ms-proposta`.
 - [notificacao](https://github.com/tmansonetto/notificacao): notification microservice.
   It consumes the `proposta-pendente.ms-notificacao` and `proposta-concluida.ms-notificacao`
   queues declared by this application. It is currently in early development.
